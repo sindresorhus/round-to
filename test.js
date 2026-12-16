@@ -181,3 +181,12 @@ test('roundTo() preserves a large decimal fraction', () => {
 test('roundTo() preserves a large integer with negative precision', () => {
 	assert.equal(roundTo(123_456_789_012_345_680, -1), 123_456_789_012_345_680);
 });
+
+test('a huge scaled value does not throw', () => {
+	// `toPrecision()` only accepts up to 100 digits, and a scaled value of about 1e98 and up asked for more.
+	for (const [value, precision] of [[1e98, 0], [-1e98, 0], [Number.MAX_VALUE, 0], [1e200, -2], [1.5, 98]]) {
+		assert.equal(roundTo(value, precision), value, `roundTo(${value}, ${precision})`);
+		assert.equal(roundToUp(value, precision), value, `roundToUp(${value}, ${precision})`);
+		assert.equal(roundToDown(value, precision), value, `roundToDown(${value}, ${precision})`);
+	}
+});

@@ -1,9 +1,10 @@
 // Scaling by a power of ten adds floating point noise, so the scaled value is rounded to a
 // few significant digits past the last one that matters. Fifteen is the floor, because a
 // value with a small whole part needs that many to absorb the noise.
+// Seventeen is the ceiling, because that many digits identify any number exactly, and `toPrecision()` throws above 100.
 function removeScalingNoise(value) {
 	const order = Math.log10(Math.abs(value));
-	const significantDigits = Math.max(15, Math.ceil(order) + 3);
+	const significantDigits = Math.min(Math.max(15, Math.ceil(order) + 3), 17);
 	// `toPrecision()` always returns a complete number, so `Number()` and `parseFloat()` agree.
 	return Number(value.toPrecision(significantDigits));
 }
