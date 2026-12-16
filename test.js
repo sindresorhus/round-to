@@ -190,3 +190,12 @@ test('a huge scaled value does not throw', () => {
 		assert.equal(roundToDown(value, precision), value, `roundToDown(${value}, ${precision})`);
 	}
 });
+
+test('an integer is returned as is when the precision is not negative', () => {
+	// Scaling these numbers lost precision or overflowed, even though an integer has no decimals to round.
+	for (const [value, precision] of [[1e21, 2], [-1e21, 2], [1e300, 10], [5, 400]]) {
+		assert.equal(roundTo(value, precision), value, `roundTo(${value}, ${precision})`);
+		assert.equal(roundToUp(value, precision), value, `roundToUp(${value}, ${precision})`);
+		assert.equal(roundToDown(value, precision), value, `roundToDown(${value}, ${precision})`);
+	}
+});

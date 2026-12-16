@@ -74,7 +74,9 @@ function round(method, number, precision, {roundingRule = 'toNearestOrAwayFromZe
 	}
 
 	// If the input is already -0, preserve it
-	if (Object.is(number, -0)) {
+	// An integer has no decimals to round, and scaling a large one could lose precision or overflow.
+	// eslint-disable-next-line unicorn/prefer-number-is-safe-integer -- The large integers are the ones that need this.
+	if (Object.is(number, -0) || (precision >= 0 && Number.isInteger(number))) {
 		return number;
 	}
 
