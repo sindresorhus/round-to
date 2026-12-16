@@ -6,56 +6,40 @@ function removeNoise(value) {
 	return Number(value.toPrecision(significantDigits));
 }
 
-function applyRoundingRule(method, scaledNumber, roundingRule) {
-	// Handle different rounding rules for the 'round' method
-	if (method === 'round' && roundingRule) {
-		const scaledPrecise = removeNoise(scaledNumber);
-
-		switch (roundingRule) {
-			case 'up': {
-				return Math.ceil(scaledPrecise);
-			}
-
-			case 'down': {
-				return Math.floor(scaledPrecise);
-			}
-
-			case 'towardZero': {
-				return Math.trunc(scaledPrecise);
-			}
-
-			case 'awayFromZero': {
-				return scaledPrecise >= 0 ? Math.ceil(scaledPrecise) : Math.floor(scaledPrecise);
-			}
-
-			case 'toNearestOrEven': {
-				// Banker's rounding - check if we're at a tie (halfway between integers)
-				// The noise is already gone, so the fraction has to be exactly one half.
-				if (Math.abs(scaledPrecise - Math.trunc(scaledPrecise)) === 0.5) {
-					// Round to nearest even integer
-					const floor = Math.floor(scaledPrecise);
-					return floor % 2 === 0 ? floor : floor + 1;
-				}
-
-				// Not a tie, use normal rounding
-				return Math.round(scaledPrecise);
-			}
-
-			default: {
-				// Traditional rounding - away from zero for 0.5
-				const sign = scaledPrecise < 0 ? -1 : 1;
-				return sign * Math.round(Math.abs(scaledPrecise));
-			}
+// Select the rounding rule before checking whether the value needs rounding.
+const roundingRules = {
+	up: Math.ceil,
+	down: Math.floor,
+	towardZero: Math.trunc,
+	awayFromZero(value) {
+		return value >= 0 ? Math.ceil(value) : Math.floor(value);
+	},
+	toNearestOrEven(value) {
+		// Banker's rounding - check if we're at a tie (halfway between integers)
+		// The noise is already gone, so the fraction has to be exactly one half.
+		if (Math.abs(value - Math.trunc(value)) === 0.5) {
+			// Round to nearest even integer
+			const floor = Math.floor(value);
+			return floor % 2 === 0 ? floor : floor + 1;
 		}
-	}
 
-	// For ceil/floor methods, use consistent scaling approach
-	return Math[method](removeNoise(scaledNumber));
-}
+		// Not a tie, use normal rounding
+		return Math.round(value);
+	},
+	toNearestOrAwayFromZero(value) {
+		// Traditional rounding - away from zero for 0.5
+		const sign = value < 0 ? -1 : 1;
+		return sign * Math.round(Math.abs(value));
+	},
+};
 
-function round(method, number, precision, {roundingRule = 'toNearestOrAwayFromZero'} = {}) {
+function round(number, precision, roundingRule) {
 	if (typeof number !== 'number') {
 		throw new TypeError('Expected value to be a number');
+	}
+
+	if (typeof roundingRule !== 'string' || !Object.hasOwn(roundingRules, roundingRule)) {
+		throw new TypeError(`Unknown rounding rule: ${roundingRule}`);
 	}
 
 	// A non-finite value, or a precision of `Infinity`, means there is nothing to round.
@@ -93,20 +77,20 @@ function round(method, number, precision, {roundingRule = 'toNearestOrAwayFromZe
 	const remainder = sign * Number(`${digits.slice(prefixLength)}e-${fractionalDigits}`);
 
 	// Use the same scaling for all rules, including ceil and floor.
-	const result = prefix + applyRoundingRule(method, remainder, roundingRule);
+	const result = prefix + roundingRules[roundingRule](removeNoise(remainder));
 
 	// Shifting back also converts a rounded -0 to 0, as `String(-0)` is '0'.
 	return Number(`${result}e${-precision}`);
 }
 
-export function roundTo(number, precision, options) {
-	return round('round', number, precision, options);
+export function roundTo(number, precision, {roundingRule = 'toNearestOrAwayFromZero'} = {}) {
+	return round(number, precision, roundingRule);
 }
 
 export function roundToUp(number, precision) {
-	return round('ceil', number, precision);
+	return round(number, precision, 'up');
 }
 
 export function roundToDown(number, precision) {
-	return round('floor', number, precision);
+	return round(number, precision, 'down');
 }

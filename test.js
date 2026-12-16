@@ -79,6 +79,16 @@ test('error cases', () => {
 	assert.throws(() => roundToUp(null, 2), {name: 'TypeError', message: 'Expected value to be a number'});
 	assert.throws(() => roundToDown(123, NaN), {name: 'TypeError', message: 'Expected precision to be an integer'});
 	assert.throws(() => roundTo(123, 1e21), {name: 'TypeError', message: 'Expected precision to be an integer'});
+
+	for (const roundingRule of ['ceil', 'toString', '', null]) {
+		assert.throws(() => roundTo(1.5, 0, {roundingRule}), {name: 'TypeError', message: `Unknown rounding rule: ${roundingRule}`});
+	}
+});
+
+test('roundTo() checks the rounding rule even when there is nothing to round', () => {
+	for (const [value, precision] of [[-0, 2], [10, 15], [1, Infinity], [Infinity, 2], [NaN, 2]]) {
+		assert.throws(() => roundTo(value, precision, {roundingRule: 'ceil'}), {name: 'TypeError', message: 'Unknown rounding rule: ceil'});
+	}
 });
 
 test('special numeric values', () => {
