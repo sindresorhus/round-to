@@ -1,34 +1,31 @@
-// Scaling by a power of ten adds floating point noise, so the scaled value is rounded to a
-// few significant digits past the last one that matters. Fifteen is the floor, because a
-// value with a small whole part needs that many to absorb the noise.
-// Seventeen is the ceiling, because that many digits identify any number exactly, and `toPrecision()` throws above 100.
-function removeScalingNoise(value) {
+// The number can carry floating point noise from earlier arithmetic, like `(0.1 + 0.2) * 10`, so the scaled value is rounded to a few significant digits past the last one that matters. Fifteen is the floor, because a value with a small whole part needs that many to absorb the noise.
+function removeNoise(value) {
 	const order = Math.log10(Math.abs(value));
-	const significantDigits = Math.min(Math.max(15, Math.ceil(order) + 3), 17);
+	const significantDigits = Math.max(15, Math.ceil(order) + 3);
 	// `toPrecision()` always returns a complete number, so `Number()` and `parseFloat()` agree.
 	return Number(value.toPrecision(significantDigits));
 }
 
-function applyRoundingRule(method, number, power, roundingRule) {
+function applyRoundingRule(method, scaledNumber, roundingRule) {
 	// Handle different rounding rules for the 'round' method
 	if (method === 'round' && roundingRule) {
-		const scaledPrecise = removeScalingNoise(number * power);
+		const scaledPrecise = removeNoise(scaledNumber);
 
 		switch (roundingRule) {
 			case 'up': {
-				return Math.ceil(scaledPrecise) / power;
+				return Math.ceil(scaledPrecise);
 			}
 
 			case 'down': {
-				return Math.floor(scaledPrecise) / power;
+				return Math.floor(scaledPrecise);
 			}
 
 			case 'towardZero': {
-				return Math.trunc(scaledPrecise) / power;
+				return Math.trunc(scaledPrecise);
 			}
 
 			case 'awayFromZero': {
-				return (scaledPrecise >= 0 ? Math.ceil(scaledPrecise) : Math.floor(scaledPrecise)) / power;
+				return scaledPrecise >= 0 ? Math.ceil(scaledPrecise) : Math.floor(scaledPrecise);
 			}
 
 			case 'toNearestOrEven': {
@@ -37,23 +34,23 @@ function applyRoundingRule(method, number, power, roundingRule) {
 				if (Math.abs(scaledPrecise - Math.trunc(scaledPrecise)) === 0.5) {
 					// Round to nearest even integer
 					const floor = Math.floor(scaledPrecise);
-					return (floor % 2 === 0 ? floor : floor + 1) / power;
+					return floor % 2 === 0 ? floor : floor + 1;
 				}
 
 				// Not a tie, use normal rounding
-				return Math.round(scaledPrecise) / power;
+				return Math.round(scaledPrecise);
 			}
 
 			default: {
 				// Traditional rounding - away from zero for 0.5
 				const sign = scaledPrecise < 0 ? -1 : 1;
-				return sign * Math.round(Math.abs(scaledPrecise)) / power;
+				return sign * Math.round(Math.abs(scaledPrecise));
 			}
 		}
 	}
 
 	// For ceil/floor methods, use consistent scaling approach
-	return Math[method](removeScalingNoise(number * power)) / power;
+	return Math[method](removeNoise(scaledNumber));
 }
 
 function round(method, number, precision, {roundingRule = 'toNearestOrAwayFromZero'} = {}) {
@@ -67,29 +64,39 @@ function round(method, number, precision, {roundingRule = 'toNearestOrAwayFromZe
 		return number;
 	}
 
-	// A precision larger than `Number.MAX_SAFE_INTEGER` cannot produce a usable power of ten,
+	// A precision larger than `Number.MAX_SAFE_INTEGER` cannot produce a usable exponent,
 	// so it is rejected instead of silently returning `NaN`.
 	if (!Number.isSafeInteger(precision)) {
 		throw new TypeError('Expected precision to be an integer');
 	}
 
 	// If the input is already -0, preserve it
-	// An integer has no decimals to round, and scaling a large one could lose precision or overflow.
-	// eslint-disable-next-line unicorn/prefer-number-is-safe-integer -- The large integers are the ones that need this.
-	if (Object.is(number, -0) || (precision >= 0 && Number.isInteger(number))) {
+	if (Object.is(number, -0)) {
 		return number;
 	}
 
-	const power = 10 ** precision;
+	// Shift the decimal point by changing the exponent. Converting the entire scaled value to a number can lose the fraction before rounding.
+	const [coefficient, exponent] = Math.abs(number).toExponential().split('e', 2);
+	const digits = coefficient.replace('.', '');
+	const wholeDigits = Number(exponent) + precision + 1;
+	const fractionalDigits = digits.length - wholeDigits;
 
-	let result = applyRoundingRule(method, number, power, roundingRule);
-
-	// Ensure rounding operations never return -0, always return 0
-	if (Object.is(result, -0)) {
-		result = 0;
+	// There are no decimals left to round, and shifting back could lose precision.
+	if (fractionalDigits <= 0) {
+		return number;
 	}
 
-	return result;
+	// With 14 or more whole digits, noise removal already preserves all 17 significant digits. Only the last whole digit and the fraction affect rounding, including ties to even.
+	const prefixLength = wholeDigits >= 14 ? wholeDigits - 1 : 0;
+	const sign = Math.sign(number);
+	const prefix = sign * Number(digits.slice(0, prefixLength)) * 10;
+	const remainder = sign * Number(`${digits.slice(prefixLength)}e-${fractionalDigits}`);
+
+	// Use the same scaling for all rules, including ceil and floor.
+	const result = prefix + applyRoundingRule(method, remainder, roundingRule);
+
+	// Shifting back also converts a rounded -0 to 0, as `String(-0)` is '0'.
+	return Number(`${result}e${-precision}`);
 }
 
 export function roundTo(number, precision, options) {

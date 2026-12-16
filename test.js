@@ -199,3 +199,27 @@ test('an integer is returned as is when the precision is not negative', () => {
 		assert.equal(roundToDown(value, precision), value, `roundToDown(${value}, ${precision})`);
 	}
 });
+
+test('scaling does not add an error to the result', () => {
+	// Multiplying and dividing by a power of ten is not exact, so these came back slightly off or a whole step off.
+	assert.equal(roundTo(123_456, -5), 100_000);
+	assert.equal(roundToUp(8399, -5), 100_000);
+	assert.equal(roundToDown(76_462_365.35, 5), 76_462_365.35);
+	assert.equal(roundToUp(-79_767_671_664.79, 2), -79_767_671_664.79);
+	assert.equal(roundToDown(-273.29, 12), -273.29);
+	assert.equal(roundTo(41_535_793_040.8, 5), 41_535_793_040.8);
+});
+
+test('scaling preserves the fraction that determines the rounding direction', () => {
+	assert.equal(roundToDown(50_000_000_000_000.055, 2), 50_000_000_000_000.05);
+	assert.equal(roundToUp(-50_000_000_000_000.055, 2), -50_000_000_000_000.05);
+	assert.equal(roundTo(12_000_000.000000004, 8), 12_000_000);
+	assert.equal(roundTo(12_000_000.000000034, 8, {roundingRule: 'toNearestOrEven'}), 12_000_000.00000003);
+	assert.equal(roundTo(50_000_000_000_000.125, 2), 50_000_000_000_000.13);
+});
+
+test('an extreme precision does not return NaN', () => {
+	assert.equal(roundTo(1.5, 309), 1.5);
+	assert.equal(roundTo(5e-324, 324), 5e-324);
+	assert.equal(roundTo(1.5, -400), 0);
+});
